@@ -95,14 +95,14 @@ class TestSequence:
         b_col, c_col = out[1].index("B"), out[1].index("C")
         assert out[row["sub"]][b_col] == "║"            # B is active once `req` has arrived
         assert out[row["resp"]][c_col] == "║"           # C is active until it replies
-        assert out[row["done"]][c_col] == "┆"           # and not after
-        assert out[row["done"] + 2][b_col] == "┆"       # B's bar ends with `done`
+        assert out[row["done"]][c_col] == "│"           # and not after
+        assert out[row["done"] + 2][b_col] == "│"       # B's bar ends with `done`
 
     def test_a_long_self_message_keeps_clear_of_the_next_lifeline(self):
         out = render("sequenceDiagram\n  A->>A: a very long self message label here\n  A->>B: hi").split("\n")
         b_col = out[1].index("B")
         label_row = next(line for line in out if "a very long" in line)
-        assert label_row[b_col] == "┆" and label_row.rstrip().endswith("┆")
+        assert label_row[b_col] == "│" and label_row.rstrip().endswith("│")
 
     def test_a_destroyed_participant_lives_until_the_message_that_destroys_it(self):
         out = render("sequenceDiagram\n  A->>B: work\n  destroy B\n  B-->>A: bye\n  A->>A: after")

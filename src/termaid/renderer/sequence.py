@@ -695,10 +695,13 @@ def render_sequence(
 
     # ── 2. Draw lifelines ─────────────────────────────────────────
     lifeline_end = height - _BOTTOM_MARGIN - 1
-    lifeline_char = ":" if use_ascii else "┆"
+    lifeline_char = cs.vertical
     active_char = "[" if use_ascii else "║"
     for i, p in enumerate(diagram.participants):
         cx = col_centers[i]
+        bottom_row = lifeline_starts[i] - 1
+        if 0 <= bottom_row < canvas.height and canvas._grid[bottom_row][cx] == cs.horizontal:
+            canvas.put(bottom_row, cx, cs.tee_down, merge=False, style="node")
         end_row = destroyed.get(p.id, lifeline_end + 1)
         for r in range(lifeline_starts[i], min(end_row, lifeline_end + 1)):
             if _is_activated(activation_ranges, p.id, r):
@@ -1058,36 +1061,42 @@ def _draw_message(
     for c in range(left + 1, right):
         canvas.put(row, c, h_char, merge=False, style="edge")
 
-    # Arrowhead at target
+    # Join plain lifelines with tees; preserve activation bars as-is.
+    def _join(col: int, tee: str) -> None:
+        if canvas._grid[row][col] == cs.vertical:
+            canvas.put(row, col, tee, merge=False, style="edge")
+
+    # Arrowhead next to target lifeline so lifelines stay continuous.
     if msg.arrow_type == "bidirectional":
-        # Arrowheads at both ends
-        canvas.put(row, left, cs.arrow_left, merge=False, style="arrow")
-        canvas.put(row, right, cs.arrow_right, merge=False, style="arrow")
-    elif msg.arrow_type == "arrow":
-        if going_right:
-            canvas.put(row, right, cs.arrow_right, merge=False, style="arrow")
-            canvas.put(row, left, h_char, merge=False, style="edge")
+        if right - left > 2:
+            canvas.put(row, left + 1, cs.arrow_left, merge=False, style="arrow")
+            canvas.put(row, right - 1, cs.arrow_right, merge=False, style="arrow")
         else:
             canvas.put(row, left, cs.arrow_left, merge=False, style="arrow")
-            canvas.put(row, right, h_char, merge=False, style="edge")
-    elif msg.arrow_type == "cross":
-        if going_right:
-            canvas.put(row, right, "x", merge=False, style="arrow")
-            canvas.put(row, left, h_char, merge=False, style="edge")
+            canvas.put(row, right, cs.arrow_right, merge=False, style="arrow")
+    elif msg.arrow_type in ("arrow", "cross", "async"):
+        if msg.arrow_type == "arrow":
+            head_right, head_left = cs.arrow_right, cs.arrow_left
+        elif msg.arrow_type == "cross":
+            head_right, head_left = "x", "x"
         else:
-            canvas.put(row, left, "x", merge=False, style="arrow")
-            canvas.put(row, right, h_char, merge=False, style="edge")
-    elif msg.arrow_type == "async":
+            head_right, head_left = ")", "("
         if going_right:
-            canvas.put(row, right, ")", merge=False, style="arrow")
-            canvas.put(row, left, h_char, merge=False, style="edge")
+            _join(left, cs.tee_right)
+            if right - left > 1:
+                canvas.put(row, right - 1, head_right, merge=False, style="arrow")
+            else:
+                canvas.put(row, right, head_right, merge=False, style="arrow")
         else:
-            canvas.put(row, left, "(", merge=False, style="arrow")
-            canvas.put(row, right, h_char, merge=False, style="edge")
+            _join(right, cs.tee_left)
+            if right - left > 1:
+                canvas.put(row, left + 1, head_left, merge=False, style="arrow")
+            else:
+                canvas.put(row, left, head_left, merge=False, style="arrow")
     else:
-        # "open" — no arrowhead, just line to endpoints
-        canvas.put(row, left, h_char, merge=False, style="edge")
-        canvas.put(row, right, h_char, merge=False, style="edge")
+        # "open" — no arrowhead, just line joined to both lifelines
+        _join(left, cs.tee_right)
+        _join(right, cs.tee_left)
 
     _put_label_above(canvas, row, left + 2, lines)
 
@@ -1111,6 +1120,10 @@ def _draw_self_message(
         h_char = "-" if use_ascii else "─"
         v_char = "|" if use_ascii else "│"
 
+    # Join top start to plain lifeline
+    if canvas._grid[row][col] == cs.vertical:
+        canvas.put(row, col, cs.tee_right, merge=False, style="edge")
+
     # Top horizontal line going right
     for c in range(col + 1, col + loop_width):
         canvas.put(row, c, h_char, merge=False, style="edge")
@@ -1123,15 +1136,16 @@ def _draw_self_message(
     for c in range(col + 1, col + loop_width):
         canvas.put(row + 1, c, h_char, merge=False, style="edge")
 
-    # Arrowhead pointing back at lifeline
+    # Arrowhead pointing back at lifeline (keep lifeline continuous)
+    head_col = col + 1 if loop_width > 2 else col
     if msg.arrow_type == "arrow":
-        canvas.put(row + 1, col, cs.arrow_left, merge=False, style="arrow")
+        canvas.put(row + 1, head_col, cs.arrow_left, merge=False, style="arrow")
     elif msg.arrow_type == "cross":
-        canvas.put(row + 1, col, "x", merge=False, style="arrow")
+        canvas.put(row + 1, head_col, "x", merge=False, style="arrow")
     elif msg.arrow_type == "async":
-        canvas.put(row + 1, col, "(", merge=False, style="arrow")
-    else:
-        canvas.put(row + 1, col, h_char, merge=False, style="edge")
+        canvas.put(row + 1, head_col, "(", merge=False, style="arrow")
+    elif canvas._grid[row + 1][col] == cs.vertical:
+        canvas.put(row + 1, col, cs.tee_right, merge=False, style="edge")
 
     # Corners
     if not use_ascii:

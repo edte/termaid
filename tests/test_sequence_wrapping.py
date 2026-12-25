@@ -27,9 +27,21 @@ def _lifeline_columns(text: str) -> set[int]:
     seen: dict[int, int] = {}
     for line in text.splitlines():
         for col, ch in enumerate(line):
-            if ch in "┆║":
+            if ch in "│║":
                 seen[col] = seen.get(col, 0) + 1
     return {col for col, count in seen.items() if count >= 2}
+
+
+def _is_expected_junction(row: str, col: int) -> bool:
+    """Allow header-to-lifeline tees (┬) and message-to-lifeline tees (├/┤)."""
+    ch = row[col]
+    if ch == "┬":
+        return True
+    if ch == "├":
+        return col + 1 < len(row) and row[col + 1] in "─┄"
+    if ch == "┤":
+        return col - 1 >= 0 and row[col - 1] in "─┄"
+    return False
 
 
 @pytest.mark.parametrize("kind", ["participant", "actor", "database", "queue", "boundary", "control", "entity", "collections"])
@@ -108,8 +120,8 @@ def test_wrapping_never_merges_labels_into_lifelines(path, width):
     assert columns
     for row in rows:
         for col in columns:
-            if col < len(row):
-                assert row[col] not in BOX_JUNCTIONS, f"{row[col]!r} at column {col} of {row!r}"
+            if col < len(row) and row[col] in BOX_JUNCTIONS:
+                assert _is_expected_junction(row, col), f"{row[col]!r} at column {col} of {row!r}"
 
 
 @pytest.mark.parametrize("width", range(4, 24, 3))
@@ -132,8 +144,8 @@ def test_wrapped_labels_crossing_lifelines_draw_no_markers(width):
     rows = wrapped.splitlines()
     for row in rows:
         for col in _lifeline_columns(wrapped):
-            if col < len(row):
-                assert row[col] not in BOX_JUNCTIONS
+            if col < len(row) and row[col] in BOX_JUNCTIONS:
+                assert _is_expected_junction(row, col)
 
 
 @pytest.mark.parametrize("path", SEQUENCE_FIXTURES, ids=[p.stem for p in SEQUENCE_FIXTURES])
@@ -162,5 +174,9 @@ def test_fitting_to_a_width_wraps_an_edge_note_before_participant_names(tmp_path
     assert main([str(mmd), "--width", "40", "--strict-width"]) == 0
     out = capsys.readouterr().out
     assert all(name in out for name in ("Client", "Server", "Database", "/orders", "INSERT"))
-    note_rows = [line[line.index("│") + 1:line.rindex("│")] for line in out.splitlines()[3:] if line.count("│") >= 2]
+    lines = out.splitlines()
+    note_top = next(i for i in range(3, len(lines)) if "┌" in lines[i])
+    note_bottom = next(i for i in range(note_top + 1, len(lines)) if "└" in lines[i])
+    left, right = lines[note_top].index("┌"), lines[note_top].index("┐")
+    note_rows = [line[left + 1:right] for line in lines[note_top + 1:note_bottom]]
     assert "".join(note.split(": ", 1)[1].split()) in "".join("".join(note_rows).split())

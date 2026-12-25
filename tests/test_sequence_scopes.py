@@ -87,8 +87,8 @@ def test_frame_encloses_notes_and_self_messages(event: str):
     left, right, top, bottom = frame_at(lines, "[par] scope")
     for row in range(top + 1, bottom):
         assert lines[row][left] == lines[row][right] == "│"
-        assert not lines[row][:left].strip(" ┆")
-        assert not lines[row][right + 1:].strip(" ┆")
+        assert not lines[row][:left].strip(" │")
+        assert not lines[row][right + 1:].strip(" │")
 
 
 

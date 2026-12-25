@@ -272,7 +272,9 @@ class TestSequenceRendering:
 
     def test_lifelines_drawn(self):
         output = render("sequenceDiagram\n  A->>B: msg")
-        assert "┆" in output  # lifeline char
+        assert "│" in output  # lifeline char
+        assert "┬" in output  # header-to-lifeline junction
+        assert "├" in output  # message-to-lifeline junction
 
     def test_ascii_mode(self):
         output = render(
